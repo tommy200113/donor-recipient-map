@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Donor and recipient network map</title>
+<meta name="claude:search" content="An interactive map of a nonprofit's donor and recipient network, filled with synthetic sample organizations. Red squares are corporate donors and blue dots are recipient nonprofits, grouped into count rings. Click any point to open its record with shipment history, partners and monthly activity; links between partners get thicker with more shipments. A portfolio demo of an internal network tool, like a CRM map view.">
+<meta name="description" content="An interactive map of a nonprofit's donor and recipient network, rebuilt as a portfolio demo with synthetic data. Every point opens a full record with shipment history and partners, and connections are drawn thicker the more often a donor ships to a recipient.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="MarkerCluster.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaee);--soft:light-dark(#596070,#9aa2b1);--line:light-dark(#d9dce2,#2a303b);--panel:light-dark(#f4f6f8,#161b23);--sea:light-dark(#eef3f7,#0b0e13);--land:light-dark(#ffffff,#1b212b);--land2:light-dark(#f3f3f1,#151a22);--edge:light-dark(#b9c0cb,#3a4351);--red:light-dark(#c1121f,#ff5a63);--blue:light-dark(#0b4f8a,#5fa8ec);--flow:light-dark(#3b4252,#c9ced8);--ok:light-dark(#1d6b3a,#6fd39a);--mid:light-dark(#8a5a00,#f0c060);--off:light-dark(#6b7280,#9aa2b1);--warn:light-dark(#fff4d6,#2a2414);--warnink:light-dark(#5a4300,#f0d68a);--ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+button,input,select{font:inherit;color:var(--ink)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.notice{background:var(--warn);color:var(--warnink);padding:9px max(16px,3vw);font-size:14px;border-bottom:1px solid var(--line)}
+header{padding:20px max(16px,3vw) 12px}
+h1{font-size:clamp(28px,4.2vw,44px);line-height:1.05;font-weight:600;margin:0 0 8px}
+header p{margin:0;color:var(--soft);max-width:72ch}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font:13px/1.4 var(--ui);color:var(--soft)}
+.meta b{color:var(--ink);font-weight:600}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;border-top:1px solid var(--line)}
+#mapwrap{position:relative}
+#map{height:min(80vh,780px);min-height:460px;background:var(--sea)}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;max-height:min(80vh,780px);min-height:460px;background:var(--bg)}
+.tabs{display:flex;border-bottom:1px solid var(--line);flex:none}
+.tabs button{flex:1;min-height:46px;background:none;border:0;border-bottom:3px solid transparent;font:600 14px var(--ui);color:var(--soft);cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.pane{overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px;flex:1}
+.pane[hidden]{display:none}
+h2{font-size:17px;font-weight:600;margin:0 0 6px}
+h3{font-size:20px;line-height:1.2;font-weight:600;margin:4px 0 2px}
+label,.lbl{font:13px/1.4 var(--ui);color:var(--soft);display:block;margin-bottom:4px}
+input[type=search],input[type=date],select{width:100%;min-height:42px;padding:7px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--bg);font-size:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>div{flex:1 1 120px}
+.chk{display:flex;gap:16px;flex-wrap:wrap}
+.chk label{display:flex;align-items:center;gap:8px;color:var(--ink);font:15px var(--ui);min-height:40px;margin:0;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--ink)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--blue);flex:none}
+.sq{display:inline-block;width:11px;height:11px;border-radius:2px;background:var(--red);flex:none}
+.btn,button.chip{min-height:38px;padding:6px 12px;border:1px solid var(--edge);border-radius:20px;background:var(--bg);cursor:pointer;font:14px var(--ui)}
+.btn:hover,button.chip:hover{border-color:var(--ink)}
+button.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+details{border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+details>summary{cursor:pointer;list-style:none;padding:10px 12px;font:600 14px/1.3 var(--ui);display:flex;align-items:center;gap:8px}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(-45deg);transition:transform .15s;flex:none}
+details[open]>summary::before{transform:rotate(45deg)}
+details>summary .n{margin-left:auto;font-weight:400;color:var(--soft)}
+.dbody{padding:0 12px 12px}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fig b{display:block;font-size:24px;line-height:1.1;font-weight:600}
+.fig span{font:12px/1.3 var(--ui);color:var(--soft)}
+.fig.r b{color:var(--blue)}.fig.d b{color:var(--red)}
+.bars{display:grid;gap:2px}
+.bar{display:grid;grid-template-columns:2.6em minmax(0,1fr) 2.6em;align-items:center;gap:8px;font:13px var(--ui);background:none;border:0;padding:3px 0;cursor:pointer;text-align:left}
+.bar:hover span{text-decoration:underline}
+.bar i{display:block;height:9px;background:var(--blue);border-radius:2px}
+.bar em{font-style:normal;text-align:right;color:var(--soft)}
+.res{list-style:none;margin:6px 0 0;padding:0}
+.res button,.plist button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 0;min-height:44px;cursor:pointer;font-size:15px;display:flex;gap:8px;align-items:baseline}
+.res button:hover,.plist button:hover{background:var(--panel)}
+.res small,.plist small{color:var(--soft);display:block;font:12px var(--ui)}
+.muted{color:var(--soft);font:13px/1.45 var(--ui);margin:0}
+.badge{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--ui);text-transform:uppercase;letter-spacing:.04em;color:var(--soft)}
+.pill{display:inline-block;font:600 12px var(--ui);padding:2px 8px;border-radius:12px;border:1px solid currentColor}
+.st-a{color:var(--ok)}.st-l{color:var(--mid)}.st-i{color:var(--off)}
+.idline{font:12px var(--ui);color:var(--soft);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.idline code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel);padding:1px 6px;border-radius:4px;color:var(--ink)}
+dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;font:14px/1.4 var(--ui)}
+dl.kv dt{color:var(--soft)}dl.kv dd{margin:0}
+.plist{list-style:none;margin:0;padding:0}
+.plist .meter{display:block;height:5px;border-radius:3px;background:var(--flow);opacity:.55;margin-top:4px}
+.plist .nm{flex:1}
+table.hist{width:100%;border-collapse:collapse;font:13px/1.35 var(--ui)}
+table.hist th{text-align:left;color:var(--soft);font-weight:600;border-bottom:1px solid var(--line);padding:4px 6px 4px 0}
+table.hist td{border-bottom:1px solid var(--line);padding:5px 6px 5px 0;vertical-align:top}
+table.hist td.num,table.hist th.num{text-align:right;padding-right:0}
+.back{background:none;border:0;padding:0;font:13px var(--ui);color:var(--soft);cursor:pointer;text-align:left}
+.back:hover{color:var(--ink);text-decoration:underline}
+.empty{border:1px dashed var(--edge);border-radius:8px;padding:18px;text-align:center}
+.spark{width:100%;height:84px;display:block}
+.spark rect{fill:var(--blue)}.spark.d rect{fill:var(--red)}
+.spark text{fill:var(--soft);font:11px var(--ui)}
+input[type=range]{width:100%;accent-color:var(--ink)}
+.about{border-top:1px solid var(--line);padding:28px max(16px,3vw) 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:26px;max-width:1280px}
+.about p{margin:0 0 10px;max-width:62ch}
+.about ul{margin:0;padding-left:20px}
+.about a{color:var(--blue)}
+.erd{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:6px;font:12px/1.5 var(--ui);margin-top:6px}
+.tbl{border:1px solid var(--edge);border-radius:6px;overflow:hidden}
+.tbl b{display:block;background:var(--panel);padding:4px 8px;font-size:12px}
+.tbl div{padding:4px 8px;color:var(--soft)}
+.erd .ar{color:var(--soft);font-size:13px;text-align:center}
+.leaflet-container{background:var(--sea);font:14px/1.4 var(--ui)}
+.st{fill:var(--land);stroke:var(--edge);stroke-width:.8}
+.ct{fill:var(--land2);stroke:var(--edge);stroke-width:.8}
+.fl{stroke:var(--flow);fill:none;stroke-linecap:round}
+.fl.on{stroke:var(--ink)}
+.cand{stroke:var(--red);stroke-dasharray:4 6;stroke-width:1.6;fill:none}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg);color:var(--ink)}
+.leaflet-popup-content{margin:12px 14px;font:14px/1.45 var(--ui);min-width:220px}
+.pop b{display:block;font:600 15px/1.3 Literata,Georgia,serif;margin-bottom:2px}
+.pop .s{color:var(--soft);font-size:13px}
+.pop .q{display:flex;gap:14px;margin:8px 0;font-size:13px}
+.pop .q strong{display:block;font-size:16px}
+.pop .row{gap:6px}
+.pop .btn{min-height:32px;padding:4px 10px;font-size:13px}
+.leaflet-bar a{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--bg) 80%,transparent)!important;color:var(--soft)}
+.leaflet-control-attribution a{color:var(--soft)}
+.pin{width:12px;height:12px;border-radius:50%;background:var(--blue);border:2px solid var(--bg);box-shadow:0 0 0 1px var(--blue)}
+.pin.d{border-radius:3px;background:var(--red);box-shadow:0 0 0 1px var(--red);width:13px;height:13px}
+.cl{display:grid;place-items:center;border-radius:50%;background:conic-gradient(var(--red) 0 var(--p),var(--blue) var(--p) 100%);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.cl span{display:grid;place-items:center;width:calc(100% - 9px);height:calc(100% - 9px);border-radius:50%;background:var(--bg);color:var(--ink);font:700 12px/1 var(--ui)}
+.focus{stroke:var(--bg)}.focus.fd{fill:var(--red)}.focus.fr{fill:var(--blue)}.focus.big{stroke:var(--ink)}
+.lg{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:13px/1.5 var(--ui);max-width:230px}
+.lg summary{padding:6px 10px;font-weight:600}
+.lg .dbody{padding:0 10px 8px;display:grid;gap:4px}
+.lg .li{display:flex;align-items:center;gap:8px}
+.lg .ring{width:16px;height:16px;border-radius:50%;background:conic-gradient(var(--red) 0 30%,var(--blue) 30% 100%);display:grid;place-items:center;flex:none}
+.lg .ring i{width:9px;height:9px;border-radius:50%;background:var(--bg)}
+.lg svg{flex:none}
+.menu{position:absolute;z-index:1000;background:var(--bg);border:1px solid var(--edge);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:4px;min-width:200px;font:14px var(--ui)}
+.menu .mh{padding:6px 10px 4px;font-weight:600;font-size:13px;color:var(--soft);max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:5px;padding:8px 10px;cursor:pointer;font-size:14px}
+.menu button:hover,.menu button:focus{background:var(--panel)}
+#toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--bg);font:13px var(--ui);padding:7px 12px;border-radius:16px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+#status{padding:20px;color:var(--soft)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line);max-height:none}#map{height:60vh;min-height:380px}.erd{grid-template-columns:1fr;}.erd .ar{transform:rotate(90deg)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="notice">Portfolio demo with synthetic data. The original tool mapped Delivering Good's real donor and recipient network, and that data stays confidential.</div>
+<header>
+<h1>Donor and recipient network map</h1>
+<p>An internal tool for seeing who gives to whom across a product-donation network. Every point opens a full record, and each line between a donor and a recipient gets thicker the more often they ship.</p>
+<div class="meta" id="meta"><span><span class="live"></span>Records loaded from the partner database (sample copy)</span></div>
+</header>
+<main>
+<div id="mapwrap"><div id="map"><p id="status">Loading the map…</p></div><div id="toast" role="status" aria-live="polite"></div></div>
+<aside>
+<div class="tabs" role="tablist">
+<button role="tab" id="tabE" aria-selected="true" aria-controls="paneE">Explore</button>
+<button role="tab" id="tabR" aria-selected="false" aria-controls="paneR">Record</button>
+</div>
+<div class="pane" id="paneE" role="tabpanel" aria-labelledby="tabE">
+<section>
+<label for="q">Search by name, city or record ID</label>
+<input type="search" id="q" placeholder="e.g. Atlanta, Pantry 014 or DON-2105" autocomplete="off">
+<ul class="res" id="res"></ul>
+</section>
+<details open>
+<summary>Filters <span class="n" id="fcount"></span></summary>
+<div class="dbody">
+<div class="chk">
+<label><input type="checkbox" id="showR" checked><span class="dot"></span>Recipients</label>
+<label><input type="checkbox" id="showD" checked><span class="sq"></span>Donors</label>
+</div>
+<div class="row" style="margin-top:6px">
+<div><label for="state">State or province</label><select id="state"><option value="">All</option></select></div>
+</div>
+<div class="row" style="margin-top:8px">
+<div><label for="kind">Recipient type</label><select id="kind"><option value="">All types</option></select></div>
+<div><label for="sector">Donor sector</label><select id="sector"><option value="">All sectors</option></select></div>
+</div>
+<p class="lbl" style="margin-top:12px">Recipient status, by last product received</p>
+<div class="row" id="chips">
+<button class="chip" data-s="all" type="button" aria-pressed="true">All</button>
+<button class="chip" data-s="a" type="button" aria-pressed="false">Active</button>
+<button class="chip" data-s="l" type="button" aria-pressed="false">Lapsing</button>
+<button class="chip" data-s="i" type="button" aria-pressed="false">Inactive</button>
+</div>
+<p class="muted" style="margin-top:6px">Active: within 12 months. Lapsing: 12 to 24 months. Inactive: over 24 months.</p>
+<details style="margin-top:10px"><summary>Custom date range</summary><div class="dbody row">
+<div><label for="from">From</label><input type="date" id="from"></div>
+<div><label for="to">To</label><input type="date" id="to"></div>
+</div></details>
+<button class="btn" id="reset" type="button" style="margin-top:10px">Clear filters</button>
+</div>
+</details>
+<details open>
+<summary>Connections</summary>
+<div class="dbody">
+<div class="chk"><label><input type="checkbox" id="net">Show the strongest donor to recipient links</label></div>
+<label for="minN" style="margin-top:4px">Only links with at least <b id="minNv">6</b> shipments</label>
+<input type="range" id="minN" min="1" max="15" value="6">
+<p class="muted" style="margin-top:6px">Line thickness follows how often a donor has shipped to that recipient. Click any point to see only its own links.</p>
+</div>
+</details>
+<details open>
+<summary>On the map now</summary>
+<div class="dbody">
+<div class="figs">
+<div class="fig r"><b id="nR">0</b><span>recipients</span></div>
+<div class="fig d"><b id="nD">0</b><span>donors</span></div>
+<div class="fig"><b id="nS">0</b><span>shipments in the last 12 months</span></div>
+<div class="fig"><b id="nU">0</b><span>units in the last 12 months</span></div>
+</div>
+<p class="lbl" style="margin:14px 0 4px">Recipients by state, top 8 (click to filter)</p>
+<div class="bars" id="bars"></div>
+<button class="btn" id="csv" type="button" style="margin-top:12px">Download these records (CSV)</button>
+</div>
+</details>
+</div>
+<div class="pane" id="paneR" role="tabpanel" aria-labelledby="tabR" hidden>
+<div class="empty" id="rempty"><p class="muted">Click any point on the map, or search on the Explore tab, to open its record: profile, shipment history, partners and activity.</p><p class="muted" style="margin-top:8px">Right-click a point (or press and hold on a phone) for quick actions.</p></div>
+<div id="rec" hidden></div>
+</div>
+</aside>
+</main>
+<section class="about">
+<div>
+<h2>About this project</h2>
+<p>I built the original during a summer 2025 internship at Delivering Good as an internal tool to help staff navigate the donor and recipient network. Before it, finding which partners were near each other meant scanning CRM exports by hand.</p>
+<p>Staff could filter by partner type, state and how recently a recipient last got product, open the history and records of any donor or recipient straight from the map, and pick a recipient to see the closest donors at once.</p>
+</div>
+<div>
+<h2>How it works</h2>
+<ul>
+<li>Python geocoding of CRM records, using Census gazetteer data first and Google geocoding for the rest, with a cache so each address is looked up once.</li>
+<li>Leaflet front end with marker clustering. Each cluster ring shows its mix of donors (red) and recipients (blue) around the total count.</li>
+<li>Links between partners come from the shipment records, weighted by how often they ship. Nearest donors use straight-line (great-circle) distance.</li>
+</ul>
+</div>
+<div>
+<h2>Behind the map</h2>
+<p>The map is a front end to three linked tables. Every point and line on it is a row you can open.</p>
+<div class="erd" aria-label="Data model: Donors and Recipients linked through Shipments">
+<div class="tbl"><b>Donors</b><div>record ID, sector, location, partner since, programs</div></div>
+<div class="ar">1 → many</div>
+<div class="tbl"><b>Shipments</b><div>date, donor, recipient, category, units, est. value</div></div>
+<div class="ar">many ← 1</div>
+<div class="tbl"><b>Recipients</b><div>record ID, type, location, capacity, people served</div></div>
+</div>
+<p class="muted" style="margin-top:12px">About this demo: every organization and shipment here is made up and placed near a real metro area, so the network has a realistic shape without showing any real partner. Dates run up to July 31, 2025, when the original tool was in use. Outlines: US Census (us-atlas) and Natural Earth (world-atlas).</p>
+<p class="muted">Code: <a href="https://github.com/tommy200113/donor-recipient-map">github.com/tommy200113/donor-recipient-map</a></p>
+</div>
+</section>
+<script src="leaflet.js"></script>
+<script src="leaflet.markercluster.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const status=$('status');
+const nf=new Intl.NumberFormat('en-US');
+const money=v=>v>=1e6?'$'+(v/1e6).toFixed(1)+'M':v>=1e3?'$'+Math.round(v/1e3)+'K':'$'+Math.round(v);
+async function load(url,label){
+  const r=await fetch(url);if(!r.ok)throw new Error(url);
+  if(!r.body||!r.body.getReader)return r.json();
+  const rd=r.body.getReader();const parts=[];let n=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;status.textContent=`Loading ${label}… ${(n/1024).toFixed(0)} KB`}
+  let len=0;parts.forEach(p=>len+=p.length);const all=new Uint8Array(len);let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});
+  return JSON.parse(new TextDecoder().decode(all));
+}
+const fmt=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
+const fmtM=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{year:'numeric',month:'short'});
+function miles(a,b){const R=3958.8,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.lon)*t;const h=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function shift(iso,months){const d=new Date(iso+'T12:00:00');d.setMonth(d.getMonth()-months);return iso8(d)}
+const iso8=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const wOf=n=>1.4+Math.min(9,1.7*Math.sqrt(n));
+
+(async()=>{
+  let base,data;
+  try{base=await load('basemap.json','outlines');data=await load('data.json','partner records')}
+  catch(e){status.textContent='The map could not load. Try reloading the page.';return}
+  status.remove();
+  const asof=data.asof,pts=data.points,UV=data.unitValue;
+  const D=pts.filter(p=>p.t==='D'),R=pts.filter(p=>p.t==='R');
+  const b0=new Date(data.base+'T12:00:00');
+  const dayIso=n=>{const d=new Date(b0);d.setDate(d.getDate()+n);return iso8(d)};
+  const yearAgo=shift(asof,12),twoAgo=shift(asof,24);
+  const stat=p=>p.last>=yearAgo?'a':p.last>=twoAgo?'l':'i';
+  const STAT={a:['Active','st-a'],l:['Lapsing','st-l'],i:['Inactive','st-i']};
+
+  // build shipment index
+  const ships=data.ships.map(([di,ri,day,ci,u])=>{const dn=D[di],cat=dn.cats[ci],date=dayIso(day);return{d:dn,r:R[ri],date,cat,u,v:u*(UV[cat]||20)}});
+  pts.forEach(p=>{p.sh=[];p.pm=new Map();p.units=0;p.value=0});
+  ships.forEach(s=>{for(const[a,b]of[[s.d,s.r],[s.r,s.d]]){a.sh.push(s);a.units+=s.u;a.value+=s.v;let e=a.pm.get(b);if(!e)a.pm.set(b,e={p:b,n:0,u:0,last:''});e.n++;e.u+=s.u;if(s.date>e.last)e.last=s.date}});
+  D.forEach(p=>{p.last=p.sh.length?p.sh[p.sh.length-1].date:''});
+  const pairs=[];R.forEach(r=>r.pm.forEach(e=>pairs.push({r,d:e.p,n:e.n,u:e.u,last:e.last})));
+  const byRid=new Map(pts.map(p=>[p.rid.toLowerCase(),p]));
+
+  $('meta').insertAdjacentHTML('beforeend',`<span><b>${nf.format(D.length)}</b> donors</span><span><b>${nf.format(R.length)}</b> recipients</span><span><b>${nf.format(ships.length)}</b> shipment records</span><span>Data as of ${esc(fmt(asof))}</span>`);
+  $('to').max=asof;$('from').max=asof;
+
+  const map=L.map('map',{zoomSnap:.25,minZoom:2.5,maxZoom:13,worldCopyJump:false}).fitBounds([[24.5,-125],[50.5,-66.5]]);
+  map.attributionControl.setPrefix('Leaflet').addAttribution('Outlines: US Census, Natural Earth');
+  map.createPane('base').style.zIndex=250;
+  map.createPane('flows').style.zIndex=450;map.getPane('flows').style.pointerEvents='none';
+  map.createPane('focus').style.zIndex=640;
+  L.geoJSON(base,{pane:'base',interactive:false,style:f=>({className:f.properties.k==='s'?'st':'ct',fillOpacity:1,opacity:1,weight:.8})}).addTo(map);
+  const flowR=L.svg({pane:'flows'}),focusR=L.svg({pane:'focus'});
+
+  // legend
+  const lg=L.control({position:'bottomleft'});
+  lg.onAdd=()=>{const d=L.DomUtil.create('details','lg');d.open=innerWidth>700;
+    const ln=w=>`<svg width="28" height="12" aria-hidden="true"><line x1="2" y1="6" x2="26" y2="6" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" opacity=".75"/></svg>`;
+    d.innerHTML=`<summary>Legend</summary><div class="dbody"><div class="li"><span class="dot"></span>Recipient</div><div class="li"><span class="sq"></span>Donor</div><div class="li"><span class="ring"><i></i></span>Group: count, red share is donors</div><div class="li">${ln(wOf(1))}1 to 2 shipments</div><div class="li">${ln(wOf(5))}around 5</div><div class="li">${ln(wOf(15))}15 or more</div></div>`;
+    L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);return d};
+  lg.addTo(map);
+
+  // markers: one cluster group for both kinds, so counts never sit under a dot
+  const cl=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:44,spiderfyOnMaxZoom:true,
+    iconCreateFunction:c=>{const ms=c.getAllChildMarkers();let dn=0;ms.forEach(m=>{if(m.options.kind==='D')dn++});const n=ms.length,s=n<10?30:n<50?36:n<150?42:50,p=(dn/n*100).toFixed(1);
+      return L.divIcon({html:`<div class="cl" style="width:${s}px;height:${s}px;--p:${p}%" aria-label="${n-dn} recipients and ${dn} donors"><span>${n}</span></div>`,className:'',iconSize:[s,s]})}});
+  map.addLayer(cl);
+  const flows=L.layerGroup().addTo(map),net=L.layerGroup().addTo(map),focus=L.layerGroup().addTo(map);
+  const pinIcon=k=>L.divIcon({className:'',html:`<div class="pin${k==='D'?' d':''}"></div>`,iconSize:[13,13],iconAnchor:[6.5,6.5]});
+  pts.forEach(p=>{
+    p.m=L.marker([p.lat,p.lon],{icon:pinIcon(p.t),kind:p.t,title:p.name,keyboard:true});
+    p.m.on('click',()=>select(p,{popup:true}));
+    p.m.on('contextmenu',e=>{L.DomEvent.preventDefault(e.originalEvent);menu(p,e.containerPoint)});
+  });
+
+  // filter controls
+  const fill=(id,vals)=>$(id).insertAdjacentHTML('beforeend',vals.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join(''));
+  fill('state',[...new Set(pts.map(p=>p.st))].sort());
+  fill('kind',[...new Set(R.map(p=>p.kind))].sort());
+  fill('sector',[...new Set(D.map(p=>p.sector))].sort());
+  let chip='all';
+  function visible(){
+    const sR=$('showR').checked,sD=$('showD').checked,st=$('state').value,k=$('kind').value,sec=$('sector').value,f=$('from').value,t=$('to').value;
+    const vr=sR?R.filter(p=>(!st||p.st===st)&&(!k||p.kind===k)&&(chip==='all'||stat(p)===chip)&&(!f||p.last>=f)&&(!t||p.last<=t)):[];
+    const vd=sD?D.filter(p=>(!st||p.st===st)&&(!sec||p.sector===sec)):[];
+    return{vr,vd};
+  }
+  function render(){
+    const{vr,vd}=visible();
+    cl.clearLayers();cl.addLayers([...vr,...vd].map(p=>p.m));
+    $('nR').textContent=nf.format(vr.length);$('nD').textContent=nf.format(vd.length);
+    const vs=new Set([...vr,...vd]);
+    const recent=ships.filter(s=>s.date>=yearAgo&&vs.has(s.r)&&(vs.has(s.d)||!$('showD').checked));
+    $('nS').textContent=nf.format(recent.length);$('nU').textContent=nf.format(recent.reduce((a,s)=>a+s.u,0));
+    const c={};vr.forEach(p=>c[p.st]=(c[p.st]||0)+1);
+    const top=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,8),mx=top[0]?.[1]||1;
+    $('bars').innerHTML=top.length?top.map(([s,n])=>`<button class="bar" type="button" data-st="${esc(s)}"><span>${esc(s)}</span><i style="width:${(n/mx*100).toFixed(1)}%"></i><em>${n}</em></button>`).join(''):'<p class="muted">No recipients match these filters.</p>';
+    $('bars').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('state').value=b.dataset.st;stateZoom();render()});
+    const nf2=[$('state').value,$('kind').value,$('sector').value,chip!=='all',$('from').value||$('to').value,!$('showR').checked,!$('showD').checked].filter(Boolean).length;
+    $('fcount').textContent=nf2?`${nf2} on`:'';
+    drawNet(vs);
+    search();
+  }
+  function drawNet(vs){
+    net.clearLayers();
+    if(!$('net').checked||sel)return;
+    const min=+$('minN').value;
+    pairs.filter(e=>e.n>=min&&vs.has(e.r)&&vs.has(e.d)).sort((a,b)=>b.n-a.n).slice(0,400)
+      .forEach(e=>net.addLayer(L.polyline([[e.d.lat,e.d.lon],[e.r.lat,e.r.lon]],{renderer:flowR,className:'fl',weight:wOf(e.n),opacity:.45,interactive:false})));
+  }
+  function stateZoom(){const s=$('state').value;const g=pts.filter(p=>p.st===s);if(s&&g.length)map.fitBounds(L.latLngBounds(g.map(p=>[p.lat,p.lon])).pad(.3),{maxZoom:9})}
+
+  // selection and record panel
+  let sel=null;const hist=[];
+  function tab(which){const r=which==='R';$('tabR').setAttribute('aria-selected',r);$('tabE').setAttribute('aria-selected',!r);$('paneR').hidden=!r;$('paneE').hidden=r}
+  $('tabE').onclick=()=>tab('E');$('tabR').onclick=()=>tab('R');
+  function partnersOf(p){return[...p.pm.values()].sort((a,b)=>b.n-a.n||b.u-a.u)}
+  function drawLinks(p,cands){
+    flows.clearLayers();focus.clearLayers();net.clearLayers();
+    const ps=partnersOf(p);
+    ps.forEach(e=>{flows.addLayer(L.polyline([[p.lat,p.lon],[e.p.lat,e.p.lon]],{renderer:flowR,className:'fl on',weight:wOf(e.n),opacity:.7,interactive:false}))});
+    (cands||[]).forEach(o=>flows.addLayer(L.polyline([[p.lat,p.lon],[o.d.lat,o.d.lon]],{renderer:flowR,className:'cand',interactive:false})));
+    const add=(q,big)=>{const m=L.circleMarker([q.lat,q.lon],{renderer:focusR,pane:'focus',radius:big?9:6,fillOpacity:1,weight:big?3:2,className:'focus '+(q.t==='D'?'fd':'fr')+(big?' big':'')});
+      m.bindTooltip(esc(q.name),{direction:'top',offset:[0,-6]});m.on('click',()=>select(q,{popup:true}));m.on('contextmenu',e=>{L.DomEvent.preventDefault(e.originalEvent);menu(q,e.containerPoint)});focus.addLayer(m)};
+    ps.forEach(e=>add(e.p,false));(cands||[]).forEach(o=>add(o.d,false));add(p,true);
+  }
+  function popHtml(p){
+    const ps=p.pm.size,n=p.sh.length;
+    const sub=p.t==='R'?`Recipient · ${esc(p.kind)}`:`Donor · ${esc(p.sector)}`;
+    return `<div class="pop"><b>${esc(p.name)}</b><div class="s">${sub}<br>${esc(p.city)}, ${esc(p.st)} · <code>${esc(p.rid)}</code></div>
+    <div class="q"><div><strong>${nf.format(n)}</strong>shipments</div><div><strong>${nf.format(ps)}</strong>${p.t==='R'?'donors':'recipients'}</div><div><strong>${p.last?esc(fmtM(p.last)):'none'}</strong>last</div></div>
+    <div class="row"><button class="btn pri" type="button" data-act="open" data-id="${esc(p.rid)}">Open record</button><button class="btn" type="button" data-act="zoom" data-id="${esc(p.rid)}">Zoom to links</button></div></div>`;
+  }
+  function zoomTo(p){const g=[p,...[...p.pm.keys()]];map.fitBounds(L.latLngBounds(g.map(q=>[q.lat,q.lon])).pad(.25),{maxZoom:9})}
+  function select(p,o={}){
+    if(sel!==p)histAll=false;
+    if(sel&&sel!==p&&!o.back)hist.push(sel);
+    sel=p;closeMenu();
+    drawLinks(p);
+    renderRec(p);
+    if(o.popup){L.popup({offset:[0,-4],autoPanPadding:[30,30]}).setLatLng([p.lat,p.lon]).setContent(popHtml(p)).openOn(map)}
+    if(o.zoom)zoomTo(p);
+    if(o.tab)tab('R');
+  }
+  function clearSel(){sel=null;hist.length=0;flows.clearLayers();focus.clearLayers();map.closePopup();$('rec').hidden=true;$('rempty').hidden=false;render()}
+  function spark(p){
+    const months=[];const end=new Date(asof+'T12:00:00');for(let i=23;i>=0;i--){const d=new Date(end.getFullYear(),end.getMonth()-i,1);months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
+    const v=months.map(m=>p.sh.reduce((a,s)=>s.date.startsWith(m)?a+s.u:a,0)),mx=Math.max(1,...v),W=320,H=84,bw=W/24;
+    const total=v.reduce((a,b)=>a+b,0);
+    const lab=m=>new Date(m+'-15T12:00:00').toLocaleDateString('en-US',{month:'short',year:'2-digit'});
+    return `<svg class="spark${p.t==='D'?' d':''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Units by month, ${esc(lab(months[0]))} to ${esc(lab(months[23]))}: ${nf.format(total)} in total">${v.map((x,i)=>`<rect x="${(i*bw+1).toFixed(1)}" y="${(H-16-(x/mx)*(H-22)).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${Math.max(x?2:0,(x/mx)*(H-22)).toFixed(1)}" rx="1"><title>${esc(lab(months[i]))}: ${nf.format(x)} units</title></rect>`).join('')}<text x="0" y="${H-2}">${esc(lab(months[0]))}</text><text x="${W}" y="${H-2}" text-anchor="end">${esc(lab(months[23]))}</text></svg><p class="muted">${nf.format(total)} units in the last 24 months${total?`, peak ${nf.format(mx)} in one month`:''}.</p>`;
+  }
+  let histAll=false,showCand=false;
+  function renderRec(p){
+    tab('R');$('rempty').hidden=true;const box=$('rec');box.hidden=false;
+    const isR=p.t==='R',ps=partnersOf(p),mxn=ps[0]?.n||1;
+    const st=isR?STAT[stat(p)]:null;
+    const prev=hist[hist.length-1];
+    const rows=[...p.sh].reverse();const shown=histAll?rows:rows.slice(0,12);
+    const near=isR?D.map(d=>({d,mi:miles(p,d)})).sort((a,b)=>a.mi-b.mi).slice(0,5):[];
+    box.innerHTML=`
+    ${prev?`<button class="back" type="button" id="bk">← Back to ${esc(prev.name)}</button>`:''}
+    <div><span class="badge">${isR?'<span class="dot"></span>Recipient':'<span class="sq"></span>Donor'}</span>
+    <h3>${esc(p.name)}</h3>
+    <div class="idline"><code>${esc(p.rid)}</code><span>${esc(p.city)}, ${esc(p.st)}</span>${st?`<span class="pill ${st[1]}">${st[0]}</span>`:''}</div></div>
+    <div class="figs"><div class="fig ${isR?'r':'d'}"><b>${nf.format(p.sh.length)}</b><span>shipments on record</span></div><div class="fig"><b>${nf.format(ps.length)}</b><span>${isR?'donor partners':'recipient partners'}</span></div><div class="fig"><b>${nf.format(p.units)}</b><span>units ${isR?'received':'donated'}</span></div><div class="fig"><b>${money(p.value)}</b><span>est. retail value</span></div></div>
+    <div class="row"><button class="btn" type="button" id="rz">Zoom to links</button><button class="btn" type="button" id="rcsv">${framed?'Copy history as CSV':'Download history (CSV)'}</button><button class="btn" type="button" id="rx">Close</button></div>
+    <details open><summary>Profile</summary><div class="dbody"><dl class="kv">
+    ${isR?`<dt>Type</dt><dd>${esc(p.kind)}</dd><dt>Serves</dt><dd>${esc(p.serves)}, about ${nf.format(p.people)} people a year</dd><dt>Capacity</dt><dd>${esc(p.cap)}</dd><dt>Partner since</dt><dd>${p.since}</dd><dt>Last product</dt><dd>${esc(fmt(p.last))}</dd>`
+         :`<dt>Sector</dt><dd>${esc(p.sector)}</dd><dt>Categories</dt><dd>${esc(p.cats.join(', '))}</dd><dt>Program</dt><dd>${esc(p.program)}</dd><dt>Partner since</dt><dd>${p.since}</dd><dt>Last shipment</dt><dd>${p.last?esc(fmt(p.last)):'None on record'}</dd>`}
+    </dl></div></details>
+    <details open><summary>Activity, last 24 months</summary><div class="dbody">${spark(p)}</div></details>
+    <details open><summary>${isR?'Donor partners':'Recipients served'} <span class="n">${ps.length}</span></summary><div class="dbody"><ul class="plist">${ps.slice(0,40).map((e,i)=>`<li><button type="button" data-pi="${i}"><span class="${e.p.t==='D'?'sq':'dot'}"></span><span class="nm">${esc(e.p.name)}<small>${esc(e.p.city)}, ${esc(e.p.st)} · ${e.n} shipment${e.n>1?'s':''} · ${nf.format(e.u)} units · last ${esc(fmtM(e.last))}</small><span class="meter" style="width:${(e.n/mxn*100).toFixed(0)}%"></span></span></button></li>`).join('')}</ul>${ps.length>40?`<p class="muted" style="margin-top:6px">Top 40 of ${ps.length} by shipments.</p>`:''}</div></details>
+    <details${p.sh.length<=12?' open':''}><summary>Shipment history <span class="n">${p.sh.length}</span></summary><div class="dbody"><table class="hist"><thead><tr><th>Date</th><th>${isR?'From':'To'}</th><th>Category</th><th class="num">Units</th></tr></thead><tbody>${shown.map(s=>`<tr><td>${esc(fmt(s.date))}</td><td>${esc((isR?s.d:s.r).name)}</td><td>${esc(s.cat)}</td><td class="num">${nf.format(s.u)}</td></tr>`).join('')}</tbody></table>${rows.length>12?`<button class="btn" type="button" id="hall" style="margin-top:8px">${histAll?'Show latest 12':`Show all ${rows.length}`}</button>`:''}</div></details>
+    ${isR?`<details${showCand?' open':''} id="ndet"><summary>Nearest donors by distance</summary><div class="dbody"><ol style="margin:0;padding-left:20px;font:14px/1.5 var(--ui)">${near.map(({d,mi})=>`<li>${esc(d.name)}, ${esc(d.city)} ${esc(d.st)} <span class="muted" style="display:inline">· ${mi<10?mi.toFixed(1):Math.round(mi)} mi${p.pm.has(d)?' · partner':''}</span></li>`).join('')}</ol><p class="muted" style="margin-top:6px">Dashed red lines on the map. Donors close by that are not yet partners are candidates for new matches.</p></div></details>`:''}
+    <p class="muted">Record from the partner database. Demo copy with synthetic data.</p>`;
+    if(prev)$('bk').onclick=()=>{const q=hist.pop();select(q,{back:true,zoom:true})};
+    $('rz').onclick=()=>zoomTo(p);$('rx').onclick=clearSel;
+    $('rcsv').onclick=()=>download(`${p.rid}-history.csv`,[['date','donor_id','donor','recipient_id','recipient','category','units','est_value_usd'],...p.sh.map(s=>[s.date,s.d.rid,s.d.name,s.r.rid,s.r.name,s.cat,s.u,Math.round(s.v)])]);
+    box.querySelectorAll('[data-pi]').forEach(b=>b.onclick=()=>select(ps[+b.dataset.pi].p,{zoom:true,popup:true}));
+    if($('hall'))$('hall').onclick=()=>{histAll=!histAll;renderRec(p);box.querySelector('table.hist').closest('details').open=true};
+    if(isR){const nd=$('ndet');nd.ontoggle=()=>{showCand=nd.open;drawLinks(p,showCand?near:null)};if(showCand)drawLinks(p,near)}
+  }
+
+  // popup buttons
+  map.getContainer().addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const p=byRid.get(b.dataset.id.toLowerCase());if(!p)return;
+    if(b.dataset.act==='open'){map.closePopup();tab('R');$('tabR').focus()}if(b.dataset.act==='zoom'){map.closePopup();zoomTo(p)}});
+
+  // right-click menu
+  let menuEl=null;
+  function closeMenu(){if(menuEl){menuEl.remove();menuEl=null}}
+  function menu(p,pt){
+    closeMenu();
+    menuEl=document.createElement('div');menuEl.className='menu';menuEl.setAttribute('role','menu');
+    menuEl.innerHTML=`<div class="mh">${esc(p.name)}</div><button role="menuitem" data-m="open">Open record</button><button role="menuitem" data-m="links">Show links on map</button><button role="menuitem" data-m="zoom">Zoom to links</button>${p.t==='R'?'<button role="menuitem" data-m="near">Show nearest donors</button>':''}<button role="menuitem" data-m="copy">Copy record ID (${esc(p.rid)})</button>`;
+    const wrap=$('mapwrap');wrap.appendChild(menuEl);
+    const x=Math.min(pt.x,wrap.clientWidth-menuEl.offsetWidth-8),y=Math.min(pt.y,wrap.clientHeight-menuEl.offsetHeight-8);
+    menuEl.style.left=Math.max(4,x)+'px';menuEl.style.top=Math.max(4,y)+'px';
+    menuEl.querySelector('button').focus();
+    menuEl.onclick=e=>{const m=e.target.closest('[data-m]')?.dataset.m;if(!m)return;closeMenu();
+      if(m==='open'){select(p,{tab:true})}
+      if(m==='links'){select(p)}
+      if(m==='zoom'){select(p,{zoom:true})}
+      if(m==='near'){showCand=true;select(p,{zoom:false});}
+      if(m==='copy'){(navigator.clipboard?.writeText(p.rid)||Promise.reject()).then(()=>toast(`Copied ${p.rid}`),()=>toast(p.rid))}};
+    L.DomEvent.disableClickPropagation(menuEl);
+  }
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
+  map.on('click movestart',closeMenu);document.addEventListener('click',e=>{if(menuEl&&!menuEl.contains(e.target))closeMenu()});
+  let tt;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),1600)}
+
+  // search
+  function go(p){select(p,{zoom:true,popup:true,tab:true})}
+  function search(){
+    const q=$('q').value.trim().toLowerCase(),out=$('res');
+    if(!q){out.innerHTML='';return}
+    const{vr,vd}=visible();
+    const hits=[...vd,...vr].filter(p=>(p.name+' '+p.city+' '+p.st+' '+p.rid).toLowerCase().includes(q)).slice(0,8);
+    out.innerHTML=hits.length?hits.map((p,i)=>`<li><button type="button" data-i="${i}"><span class="${p.t==='R'?'dot':'sq'}"></span><span>${esc(p.name)}<small>${esc(p.rid)} · ${esc(p.city)}, ${esc(p.st)}</small></span></button></li>`).join(''):'<li class="muted" style="padding:8px 0">No matches among the records shown.</li>';
+    out.querySelectorAll('button').forEach(b=>b.onclick=()=>go(hits[+b.dataset.i]));
+  }
+
+  const framed=(()=>{try{return self!==top}catch(e){return true}})();
+  if(framed){$('csv').textContent='Copy these records as CSV'}
+  function download(name,rows){
+    const csv=rows.map(r=>r.map(v=>{v=String(v);return/[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v}).join(',')).join('\n');
+    if(framed){(navigator.clipboard?.writeText(csv)||Promise.reject()).then(()=>toast(`Copied ${rows.length-1} rows as CSV`),()=>toast('Copy was blocked here. Open the page on its own to download.'));return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+  }
+  $('csv').onclick=()=>{const{vr,vd}=visible();download('partner-records.csv',[['record_id','type','name','category','city','state','partner_since','partners','shipments','units','last_activity'],...[...vd,...vr].map(p=>[p.rid,p.t==='R'?'Recipient':'Donor',p.name,p.t==='R'?p.kind:p.sector,p.city,p.st,p.since,p.pm.size,p.sh.length,p.units,p.last])])};
+
+  // wire filters
+  document.querySelectorAll('#chips button').forEach(b=>b.onclick=()=>{chip=b.dataset.s;document.querySelectorAll('#chips button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('from').value='';$('to').value='';render()});
+  ['from','to'].forEach(k=>$(k).addEventListener('change',()=>{chip='all';document.querySelectorAll('#chips button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.s==='all'));render()}));
+  ['showR','showD','kind','sector'].forEach(k=>$(k).addEventListener('change',render));
+  $('state').addEventListener('change',()=>{stateZoom();render()});
+  $('net').addEventListener('change',()=>{if($('net').checked&&sel){clearSel();return}render()});
+  $('minN').addEventListener('input',()=>{$('minNv').textContent=$('minN').value;if($('net').checked)render()});
+  $('reset').onclick=()=>{['state','kind','sector','from','to'].forEach(k=>$(k).value='');$('showR').checked=$('showD').checked=true;chip='all';document.querySelectorAll('#chips button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.s==='all'));render();map.fitBounds([[24.5,-125],[50.5,-66.5]])};
+  $('q').addEventListener('input',search);
+  $('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const p=byRid.get($('q').value.trim().toLowerCase());if(p)go(p);else $('res').querySelector('button')?.click()}});
+  render();
+})();
+}
+</script>
+</body>
+</html>
