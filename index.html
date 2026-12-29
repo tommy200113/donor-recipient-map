@@ -298,7 +298,7 @@ const wOf=n=>1.4+Math.min(9,1.7*Math.sqrt(n));
   map.attributionControl.setPrefix('Leaflet').addAttribution('Outlines: US Census, Natural Earth');
   map.createPane('base').style.zIndex=250;
   map.createPane('flows').style.zIndex=450;map.getPane('flows').style.pointerEvents='none';
-  map.createPane('focus').style.zIndex=640;
+  map.createPane('focus').style.zIndex=590;
   L.geoJSON(base,{pane:'base',interactive:false,style:f=>({className:f.properties.k==='s'?'st':'ct',fillOpacity:1,opacity:1,weight:.8})}).addTo(map);
   const flowR=L.svg({pane:'flows'}),focusR=L.svg({pane:'focus'});
 
@@ -311,7 +311,7 @@ const wOf=n=>1.4+Math.min(9,1.7*Math.sqrt(n));
   lg.addTo(map);
 
   // markers: one cluster group for both kinds, so counts never sit under a dot
-  const cl=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:44,spiderfyOnMaxZoom:true,
+  const cl=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:58,spiderfyOnMaxZoom:true,
     iconCreateFunction:c=>{const ms=c.getAllChildMarkers();let dn=0;ms.forEach(m=>{if(m.options.kind==='D')dn++});const n=ms.length,s=n<10?30:n<50?36:n<150?42:50,p=(dn/n*100).toFixed(1);
       return L.divIcon({html:`<div class="cl" style="width:${s}px;height:${s}px;--p:${p}%" aria-label="${n-dn} recipients and ${dn} donors"><span>${n}</span></div>`,className:'',iconSize:[s,s]})}});
   map.addLayer(cl);
@@ -371,7 +371,7 @@ const wOf=n=>1.4+Math.min(9,1.7*Math.sqrt(n));
     ps.forEach(e=>{flows.addLayer(L.polyline([[p.lat,p.lon],[e.p.lat,e.p.lon]],{renderer:flowR,className:'fl on',weight:wOf(e.n),opacity:.7,interactive:false}))});
     (cands||[]).forEach(o=>flows.addLayer(L.polyline([[p.lat,p.lon],[o.d.lat,o.d.lon]],{renderer:flowR,className:'cand',interactive:false})));
     const add=(q,big)=>{const m=L.circleMarker([q.lat,q.lon],{renderer:focusR,pane:'focus',radius:big?9:6,fillOpacity:1,weight:big?3:2,className:'focus '+(q.t==='D'?'fd':'fr')+(big?' big':'')});
-      m.bindTooltip(esc(q.name),{direction:'top',offset:[0,-6]});m.on('click',()=>select(q,{popup:true}));m.on('contextmenu',e=>{L.DomEvent.preventDefault(e.originalEvent);menu(q,e.containerPoint)});focus.addLayer(m)};
+      if(!big)m.bindTooltip(esc(q.name),{direction:'top',offset:[0,-6]});m.on('click',()=>select(q,{popup:true}));m.on('contextmenu',e=>{L.DomEvent.preventDefault(e.originalEvent);menu(q,e.containerPoint)});focus.addLayer(m)};
     ps.forEach(e=>add(e.p,false));(cands||[]).forEach(o=>add(o.d,false));add(p,true);
   }
   function popHtml(p){
